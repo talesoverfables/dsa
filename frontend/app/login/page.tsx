@@ -7,6 +7,16 @@ import { useTheme } from '@/lib/theme-provider'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 
+/**
+ * Login Page - Premium Authentication Experience
+ * 
+ * Design principles:
+ * - Clean, focused form with clear visual hierarchy
+ * - Subtle background pattern for depth
+ * - Modern input states with smooth transitions
+ * - Clear error messaging with accessible colors
+ * - Loading state with elegant spinner
+ */
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -112,42 +122,63 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-slate-950 dark:to-slate-900 flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md">
+    <div className="min-h-screen flex items-center justify-center px-4 py-12 bg-slate-50 dark:bg-slate-950">
+      {/* Background pattern */}
+      <div className="fixed inset-0 bg-[linear-gradient(to_right,#8882_1px,transparent_1px),linear-gradient(to_bottom,#8882_1px,transparent_1px)] bg-[size:24px_24px] [mask-image:radial-gradient(ellipse_50%_50%_at_50%_50%,#000_70%,transparent_100%)]" />
+      
+      {/* Decorative gradient orbs */}
+      <div className="fixed top-1/4 left-1/4 w-96 h-96 bg-blue-400/10 dark:bg-blue-500/5 rounded-full blur-3xl" />
+      <div className="fixed bottom-1/4 right-1/4 w-96 h-96 bg-purple-400/10 dark:bg-purple-500/5 rounded-full blur-3xl" />
+
+      <div className="relative w-full max-w-md animate-fade-in-up">
         {/* Card */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-8 border border-slate-200 dark:border-slate-700">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl dark:shadow-2xl p-8 border border-slate-200 dark:border-slate-800">
           {/* Header */}
           <div className="text-center mb-8">
-            <div className="inline-block p-3 bg-blue-100 dark:bg-blue-900 rounded-full mb-4">
-              <span className="text-2xl">🔐</span>
+            {/* Logo */}
+            <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 shadow-lg shadow-blue-500/25 mb-4">
+              <svg className="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
             </div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent mb-2">Login</h1>
-            <p className="text-slate-600 dark:text-slate-400">Welcome back to RVCE Portal</p>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white mb-1">Welcome back</h1>
+            <p className="text-slate-500 dark:text-slate-400">Sign in to your account</p>
           </div>
 
+          {/* Error message */}
           {error && (
-            <div className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 px-4 py-3 rounded-lg mb-4 text-sm">
-              ⚠️ {error}
+            <div className="mb-6 p-4 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 animate-fade-in">
+              <div className="flex items-center gap-3">
+                <div className="flex-shrink-0 w-5 h-5 text-red-500">
+                  <svg fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+                  </svg>
+                </div>
+                <p className="text-sm font-medium text-red-700 dark:text-red-300">{error}</p>
+              </div>
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Email field */}
             <div>
-              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                 Email Address
               </label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="student.cs23@rvce.edu.in"
-                className="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-800 dark:text-white transition"
+                placeholder="you@rvce.edu.in"
+                className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
                 required
+                autoComplete="email"
               />
             </div>
 
+            {/* Password field */}
             <div>
-              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                 Password
               </label>
               <input
@@ -155,63 +186,75 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-800 dark:text-white transition"
+                className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
                 required
+                autoComplete="current-password"
               />
             </div>
 
+            {/* Submit button */}
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 disabled:from-slate-400 disabled:to-slate-400 text-white font-semibold py-3 px-4 rounded-lg transition transform hover:scale-105 active:scale-95"
+              className="w-full py-3 px-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 disabled:from-slate-400 disabled:to-slate-400 text-white font-semibold rounded-xl transition-all duration-200 shadow-lg shadow-blue-500/25 hover:shadow-blue-500/40 disabled:shadow-none hover:-translate-y-0.5 active:translate-y-0 disabled:transform-none flex items-center justify-center gap-2"
             >
               {loading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  Logging in...
-                </span>
+                <>
+                  <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                  </svg>
+                  <span>Signing in...</span>
+                </>
               ) : (
-                'Login'
+                'Sign in'
               )}
             </button>
           </form>
 
           {/* Divider */}
-          <div className="relative my-6">
+          <div className="relative my-8">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-300 dark:border-slate-600" />
+              <div className="w-full border-t border-slate-200 dark:border-slate-700" />
             </div>
             <div className="relative flex justify-center text-sm">
-              <span className="px-2 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400">Or</span>
+              <span className="px-4 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400">
+                New to RVCE Portal?
+              </span>
             </div>
           </div>
 
-          {/* Sign Up Link */}
-          <p className="text-center text-slate-600 dark:text-slate-400">
-            Don't have an account?{' '}
-            <Link href="/signup" className="text-blue-600 dark:text-blue-400 hover:underline font-semibold">
-              Sign Up
-            </Link>
-          </p>
+          {/* Sign up link */}
+          <Link
+            href="/signup"
+            className="block w-full py-3 px-4 text-center font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-all duration-200"
+          >
+            Create an account
+          </Link>
 
-          {/* Demo Info */}
-          <div className="mt-8 p-4 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm">
-            <p className="font-semibold text-slate-900 dark:text-white mb-3">📝 Test Account</p>
-            <div className="space-y-2 text-xs">
-              <p className="text-slate-700 dark:text-slate-300">
-                <span className="font-medium">Student:</span> <code className="bg-white dark:bg-slate-900 px-2 py-1 rounded text-blue-600 dark:text-blue-400">test.cs23@rvce.edu.in</code>
-              </p>
-              <p className="text-slate-700 dark:text-slate-300">
-                <span className="font-medium">Faculty:</span> <code className="bg-white dark:bg-slate-900 px-2 py-1 rounded text-blue-600 dark:text-blue-400">john@rvce.edu.in</code>
-              </p>
+          {/* Test account info */}
+          <div className="mt-8 p-4 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/50 rounded-xl">
+            <div className="flex items-center gap-2 mb-3">
+              <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Test Accounts</p>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-2">Use the password you set during signup</p>
+            <div className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
+              <p>
+                <span className="font-medium text-slate-700 dark:text-slate-300">Student:</span>{' '}
+                <code className="px-2 py-0.5 bg-white dark:bg-slate-900 rounded text-blue-600 dark:text-blue-400 font-mono">
+                  test.cs23@rvce.edu.in
+                </code>
+              </p>
+              <p className="text-slate-500 dark:text-slate-500">Use the password set during signup</p>
+            </div>
           </div>
         </div>
 
         {/* Footer */}
-        <p className="text-center text-sm text-slate-600 dark:text-slate-400 mt-6">
-          RVCE Dean Student Affairs Portal © 2024
+        <p className="text-center text-sm text-slate-500 dark:text-slate-500 mt-6">
+          © {new Date().getFullYear()} RVCE Dean Student Affairs Portal
         </p>
       </div>
     </div>

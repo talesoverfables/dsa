@@ -8,7 +8,7 @@ Usage:
 """
 
 from database import SessionLocal, init_db
-from models import Role, Department, GrievanceCategory, Authority
+from models import Role, Department, GrievanceCategory, Authority, ActivityCategory, Activity
 import uuid
 import sys
 from auth import hash_password
@@ -139,9 +139,27 @@ def populate_authority(db):
             "name": "Sagar BM",
             "password": "567890",
             "role_id": 4  # Dean role
+        },
+        {
+            "email": "dean@rvce.edu.in",
+            "name": "Dean of Student Affairs",
+            "password": "dean123",
+            "role_id": 4  # Dean role
+        },
+        {
+            "email": "faculty@rvce.edu.in",
+            "name": "Sample Faculty",
+            "password": "faculty123",
+            "role_id": 2  # Faculty role
+        },
+        {
+            "email": "admin@rvce.edu.in",
+            "name": "Portal Admin",
+            "password": "admin123",
+            "role_id": 3  # Admin role
         }
     ]
-    
+
     try:
         for auth_info in authority_data:
             # Check if authority already exists
@@ -165,6 +183,145 @@ def populate_authority(db):
     except Exception as e:
         db.rollback()
         print(f"✗ Error populating authority: {str(e)}")
+        return False
+
+
+def populate_activity_categories(db):
+    """Create AICTE activity categories."""
+    print("\nPopulating AICTE activity categories...")
+    
+    # Based on AICTE/VTU guidelines for mandatory activity points
+    categories_data = [
+        {
+            "name": "Rural Outreach",
+            "description": "Helping local schools, skill training for rural youth, community development programs in villages.",
+            "max_points": 20,
+            "min_hours": 80
+        },
+        {
+            "name": "Social Service",
+            "description": "NSS, NCC, Blood Donation drives, Swachh Bharat initiatives, community welfare activities.",
+            "max_points": 20,
+            "min_hours": 80
+        },
+        {
+            "name": "Sustainability",
+            "description": "Water management systems, energy conservation projects, waste management, environmental initiatives.",
+            "max_points": 20,
+            "min_hours": 80
+        },
+        {
+            "name": "Technical Skills",
+            "description": "Innovations for local problems, automation projects, technical solutions for community benefit.",
+            "max_points": 20,
+            "min_hours": 80
+        },
+        {
+            "name": "Entrepreneurship",
+            "description": "Business proposals for village income growth, startup initiatives, skill development workshops.",
+            "max_points": 20,
+            "min_hours": 80
+        }
+    ]
+    
+    try:
+        for cat_data in categories_data:
+            # Check if category already exists
+            existing = db.query(ActivityCategory).filter(ActivityCategory.name == cat_data["name"]).first()
+            if not existing:
+                category = ActivityCategory(
+                    name=cat_data["name"],
+                    description=cat_data["description"],
+                    max_points=cat_data["max_points"],
+                    min_hours=cat_data["min_hours"]
+                )
+                db.add(category)
+                print(f"  ✓ Created activity category: {cat_data['name']} (Max: {cat_data['max_points']} points)")
+            else:
+                print(f"  - Category already exists: {cat_data['name']}")
+        
+        db.commit()
+        return True
+    except Exception as e:
+        db.rollback()
+        print(f"✗ Error populating activity categories: {str(e)}")
+        return False
+
+
+def populate_sample_activities(db):
+    """Create sample activities under each category."""
+    print("\nPopulating sample activities...")
+    
+    # Get category IDs
+    categories = {cat.name: cat.id for cat in db.query(ActivityCategory).all()}
+    
+    if not categories:
+        print("  ⚠ No activity categories found. Skipping activities.")
+        return True
+    
+    activities_data = [
+        # Rural Outreach
+        {"category": "Rural Outreach", "title": "Village School Teaching", "description": "Teaching basic subjects at government schools", "points": 5, "hours": 20},
+        {"category": "Rural Outreach", "title": "Digital Literacy Program", "description": "Computer training for rural youth", "points": 5, "hours": 20},
+        {"category": "Rural Outreach", "title": "Agricultural Technology Workshop", "description": "Modern farming techniques training", "points": 5, "hours": 20},
+        {"category": "Rural Outreach", "title": "Health Awareness Camp", "description": "Health and hygiene awareness in villages", "points": 5, "hours": 20},
+        
+        # Social Service
+        {"category": "Social Service", "title": "NSS Regular Activities", "description": "National Service Scheme activities", "points": 5, "hours": 20},
+        {"category": "Social Service", "title": "NCC Participation", "description": "National Cadet Corps activities", "points": 5, "hours": 20},
+        {"category": "Social Service", "title": "Blood Donation Drive", "description": "Organizing or participating in blood donation", "points": 3, "hours": 4},
+        {"category": "Social Service", "title": "Swachh Bharat Campaign", "description": "Cleanliness drives and awareness", "points": 5, "hours": 20},
+        {"category": "Social Service", "title": "Old Age Home Visit", "description": "Community service at old age homes", "points": 3, "hours": 8},
+        
+        # Sustainability
+        {"category": "Sustainability", "title": "Rainwater Harvesting Project", "description": "Installing rainwater harvesting systems", "points": 5, "hours": 20},
+        {"category": "Sustainability", "title": "Tree Plantation Drive", "description": "Organizing or participating in plantation activities", "points": 3, "hours": 8},
+        {"category": "Sustainability", "title": "E-Waste Management", "description": "E-waste collection and recycling awareness", "points": 4, "hours": 15},
+        {"category": "Sustainability", "title": "Solar Energy Workshop", "description": "Renewable energy awareness programs", "points": 5, "hours": 20},
+        
+        # Technical Skills
+        {"category": "Technical Skills", "title": "Smart Village Solution", "description": "Technology solutions for village problems", "points": 10, "hours": 40},
+        {"category": "Technical Skills", "title": "Mobile App Development", "description": "Apps for community benefit", "points": 8, "hours": 30},
+        {"category": "Technical Skills", "title": "IoT Project Implementation", "description": "IoT-based solutions for local issues", "points": 8, "hours": 30},
+        {"category": "Technical Skills", "title": "Website for Local Business", "description": "Creating websites for local entrepreneurs", "points": 5, "hours": 20},
+        
+        # Entrepreneurship
+        {"category": "Entrepreneurship", "title": "Business Plan Competition", "description": "Participating in business plan contests", "points": 5, "hours": 20},
+        {"category": "Entrepreneurship", "title": "Startup Mentorship", "description": "Mentoring local entrepreneurs", "points": 5, "hours": 20},
+        {"category": "Entrepreneurship", "title": "Skill Development Workshop", "description": "Conducting skill training for employment", "points": 5, "hours": 20},
+        {"category": "Entrepreneurship", "title": "Village Enterprise Support", "description": "Supporting village-level businesses", "points": 5, "hours": 20}
+    ]
+    
+    created_count = 0
+    try:
+        for act_data in activities_data:
+            cat_name = act_data["category"]
+            if cat_name not in categories:
+                continue
+            
+            # Check if activity already exists
+            existing = db.query(Activity).filter(
+                Activity.category_id == categories[cat_name],
+                Activity.title == act_data["title"]
+            ).first()
+            
+            if not existing:
+                activity = Activity(
+                    category_id=categories[cat_name],
+                    title=act_data["title"],
+                    description=act_data["description"],
+                    points=act_data["points"],
+                    duration_hours=act_data["hours"]
+                )
+                db.add(activity)
+                created_count += 1
+        
+        db.commit()
+        print(f"  ✓ Created {created_count} sample activities")
+        return True
+    except Exception as e:
+        db.rollback()
+        print(f"✗ Error populating activities: {str(e)}")
         return False
 
 
@@ -200,12 +357,21 @@ def main():
             print("\n✗ Failed to populate authority users.")
             sys.exit(1)
         
+        # Step 4: Populate AICTE activity system
+        if not populate_activity_categories(db):
+            print("\n✗ Failed to populate activity categories.")
+            sys.exit(1)
+        
+        if not populate_sample_activities(db):
+            print("\n✗ Failed to populate sample activities.")
+            sys.exit(1)
+        
         print("\n" + "=" * 60)
         print("✓ Database initialization completed successfully!")
         print("=" * 60)
         print("\nNext steps:")
-        print("1. Create admin/faculty users via the API or manually")
-        print("2. Upload student data via CSV")
+        print("1. Run 'python seed_students.py' to import students from CSV")
+        print("2. Students can login with email and USN as password")
         print("3. Start the application: python main.py")
         print("\nFor detailed instructions, see DATABASE_SETUP.md")
         

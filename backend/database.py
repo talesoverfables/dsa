@@ -33,7 +33,20 @@ def get_db():
 
 def init_db():
     """Initialize database tables and ensure schema upgrades."""
+    import os
+    db_path = "./dsa_portal.db"
+    
+    # Check if database file exists
+    db_exists = os.path.exists(db_path)
+    
     try:
+        # If fresh start, just create all tables
+        if not db_exists:
+            Base.metadata.create_all(bind=engine)
+            print("Database tables created successfully.")
+            return
+        
+        # For existing database, try to create tables (new ones will be added)
         Base.metadata.create_all(bind=engine)
 
         # Ensure 'complaint' column exists in 'grievance' table (SQLite doesn't auto-migrate)
@@ -52,14 +65,8 @@ def init_db():
         except Exception as schema_err:
             print(f"Schema check/alter failed: {schema_err}")
     except Exception as e:
-        # If we get "already exists" errors, drop and recreate all tables
+        # If we get "already exists" errors, just continue - tables exist
         if "already exists" in str(e).lower():
-            print("Database schema conflict detected, recreating all tables...")
-            try:
-                Base.metadata.drop_all(bind=engine)
-                Base.metadata.create_all(bind=engine)
-            except Exception as drop_error:
-                print(f"Error during drop_all: {str(drop_error)}")
-                raise
+            print("Some tables/indexes already exist, continuing...")
         else:
             raise

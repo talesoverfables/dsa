@@ -288,3 +288,196 @@ export const groupGrievances = (categoryId: number) => {
     params: { category_id: categoryId }
   })
 }
+
+// ======================== AICTE ACTIVITY POINTS API ========================
+
+// Public endpoints
+export const getActivityCategories = () => {
+  return api.get('/activities/categories')
+}
+
+export const getActivitiesList = (categoryId?: number) => {
+  return api.get('/activities/list', {
+    params: { ...(categoryId && { category_id: categoryId }) }
+  })
+}
+
+// Student endpoints
+export const submitActivityParticipation = (
+  activityId: number,
+  hoursSpent: number,
+  description?: string,
+  proofUrl?: string,
+  participationDate?: string
+) => {
+  return api.post('/activities/participate', {}, {
+    params: {
+      activity_id: activityId,
+      hours_spent: hoursSpent,
+      ...(description && { description }),
+      ...(proofUrl && { proof_url: proofUrl }),
+      ...(participationDate && { participation_date: participationDate })
+    }
+  })
+}
+
+export const batchSubmitActivities = (
+  activityIds: number[],
+  hoursPerActivity?: number[],
+  description?: string,
+  proofUrl?: string
+) => {
+  return api.post('/activities/batch-submit', {}, {
+    params: {
+      activity_ids: activityIds.join(','),
+      ...(hoursPerActivity && { hours_per_activity: hoursPerActivity.join(',') }),
+      ...(description && { description }),
+      ...(proofUrl && { proof_url: proofUrl })
+    }
+  })
+}
+
+export const getMyParticipations = (status?: string) => {
+  return api.get('/activities/my-participations', {
+    params: { ...(status && { status }) }
+  })
+}
+
+export const getMyActivitySummary = () => {
+  return api.get('/activities/my-summary')
+}
+
+// Admin/Dean endpoints
+export const getStudentActivityDetails = (usn: string) => {
+  return api.get(`/activities/student/${usn}`)
+}
+
+export const assignActivityPoints = (
+  usn: string,
+  activityId: number,
+  points: number,
+  hoursSpent?: number,
+  description?: string,
+  remarks?: string
+) => {
+  return api.post('/activities/assign-points', {}, {
+    params: {
+      usn,
+      activity_id: activityId,
+      points,
+      ...(hoursSpent && { hours_spent: hoursSpent }),
+      ...(description && { description }),
+      ...(remarks && { remarks })
+    }
+  })
+}
+
+export const modifyActivityPoints = (
+  participationId: number,
+  newPoints: number,
+  remarks?: string
+) => {
+  return api.post('/activities/modify-points', {}, {
+    params: {
+      participation_id: participationId,
+      new_points: newPoints,
+      ...(remarks && { remarks })
+    }
+  })
+}
+
+export const getPendingApprovals = () => {
+  return api.get('/activities/pending-approvals')
+}
+
+export const approveActivity = (
+  participationId: number,
+  action: 'approve' | 'reject',
+  remarks?: string,
+  points?: number
+) => {
+  return api.post('/activities/approve', {}, {
+    params: {
+      participation_id: participationId,
+      action,
+      ...(remarks && { remarks }),
+      ...(points && { points })
+    }
+  })
+}
+
+export const batchApproveActivities = (
+  participationIds: number[],
+  action: 'approve' | 'reject',
+  remarks?: string
+) => {
+  return api.post('/activities/batch-approve', {}, {
+    params: {
+      participation_ids: participationIds.join(','),
+      action,
+      ...(remarks && { remarks })
+    }
+  })
+}
+
+// Analytics endpoints
+export const getActivityOverview = () => {
+  return api.get('/activities/analytics/overview')
+}
+
+export const getYearWiseStats = () => {
+  return api.get('/activities/analytics/year-wise')
+}
+
+export const getBranchWiseStats = (year?: number) => {
+  return api.get('/activities/analytics/branch-wise', {
+    params: { ...(year && { year }) }
+  })
+}
+
+export const getActivityLeaderboard = (year?: number, departmentCode?: string, limit?: number) => {
+  return api.get('/activities/analytics/leaderboard', {
+    params: {
+      ...(year && { year }),
+      ...(departmentCode && { department_code: departmentCode }),
+      ...(limit && { limit })
+    }
+  })
+}
+
+export const getActivityWiseStats = (categoryId?: number) => {
+  return api.get('/activities/analytics/activity-wise', {
+    params: { ...(categoryId && { category_id: categoryId }) }
+  })
+}
+
+export const searchStudentsForActivity = (
+  query?: string,
+  year?: number,
+  departmentCode?: string,
+  hasPoints?: boolean,
+  limit?: number
+) => {
+  return api.get('/activities/search-students', {
+    params: {
+      ...(query && { query }),
+      ...(year && { year }),
+      ...(departmentCode && { department_code: departmentCode }),
+      ...(hasPoints !== undefined && { has_points: hasPoints }),
+      ...(limit && { limit })
+    }
+  })
+}
+
+export const getAtRiskStudents = (year?: number, minThreshold?: number) => {
+  return api.get('/activities/at-risk-students', {
+    params: {
+      ...(year && { year }),
+      ...(minThreshold && { min_threshold: minThreshold })
+    }
+  })
+}
+
+export const getDepartmentActivityStats = () => {
+  return api.get('/activities/department-stats')
+}

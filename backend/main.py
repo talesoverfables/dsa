@@ -959,7 +959,7 @@ def submit_activity_participation(
     db: Session = Depends(get_db)
 ):
     """Submit activity participation for approval."""
-    user = get_current_user(db, authorization)
+    user = get_current_user(authorization, db)
     if not user or user.get("type") != "student":
         raise HTTPException(status_code=401, detail="Only students can submit activity participation")
     
@@ -1017,7 +1017,7 @@ def get_my_participations(
     db: Session = Depends(get_db)
 ):
     """Get current student's activity participations."""
-    user = get_current_user(db, authorization)
+    user = get_current_user(authorization, db)
     if not user or user.get("type") != "student":
         raise HTTPException(status_code=401, detail="Unauthorized")
     
@@ -1067,7 +1067,7 @@ def get_my_activity_summary(
     db: Session = Depends(get_db)
 ):
     """Get current student's activity points summary."""
-    user = get_current_user(db, authorization)
+    user = get_current_user(authorization, db)
     if not user or user.get("type") != "student":
         raise HTTPException(status_code=401, detail="Unauthorized")
     
@@ -1131,7 +1131,7 @@ def get_pending_approvals(
     db: Session = Depends(get_db)
 ):
     """Get pending activity approvals for faculty/admin/dean."""
-    user = get_current_user(db, authorization)
+    user = get_current_user(authorization, db)
     if not user or user.get("type") != "authority":
         raise HTTPException(status_code=401, detail="Unauthorized")
     
@@ -1196,7 +1196,7 @@ def approve_activity(
     db: Session = Depends(get_db)
 ):
     """Approve or reject activity participation."""
-    user = get_current_user(db, authorization)
+    user = get_current_user(authorization, db)
     if not user or user.get("type") != "authority":
         raise HTTPException(status_code=401, detail="Unauthorized")
     
@@ -1271,7 +1271,7 @@ def get_department_activity_stats(
     db: Session = Depends(get_db)
 ):
     """Get department-wise activity completion stats (for Dean/Admin dashboard)."""
-    user = get_current_user(db, authorization)
+    user = get_current_user(authorization, db)
     if not user or user.get("type") != "authority":
         raise HTTPException(status_code=401, detail="Unauthorized")
     
@@ -1327,6 +1327,895 @@ def get_department_activity_stats(
         return {
             "success": True,
             "department_stats": dept_stats
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ======================== DEAN ENHANCED ACTIVITY MANAGEMENT ========================
+
+@app.get("/activities/student/{usn}")
+def get_student_activity_details(
+    usn: str,
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Get detailed activity information for a specific student (Dean/Admin view)."""
+    user = get_current_user(authorization, db)
+    if not user or user.get("type") != "authority":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    try:
+        # Get student master record
+        student = db.query(StudentMaster).filter(StudentMaster.usn == usn).first()
+        if not student:
+            raise HTTPException(status_code=404, detail="Student not found")
+        
+        # Get department
+        department = db.query(Department).filter(Department.id == student.department_id).first()
+        
+        # Get all participations
+        participations = db.query(StudentParticipation).filter(
+            StudentParticipation.usn == usn
+        ).order_by(StudentParticipation.created_at.desc()).all()
+        
+        # Get activities and categories
+        activities = {act.id: act for act in db.query(Activity).all()}
+        categories = {cat.id: cat for cat in db.query(ActivityCategory).all()}
+        
+        # Calculate points by category
+        category_points = {cat.name: 0 for cat in categories.values()}
+        total_points = 0
+        
+        for p in participations:
+            if p.status == "dean_approved" and p.activity_id in activities:
+                cat_id = activities[p.activity_id].category_id
+                cat_name = categories.get(cat_id).name if cat_id in categories else "Unknown"
+                points = p.points_awarded or 0
+                category_points[cat_name] = category_points.get(cat_name, 0) + points
+                total_points += points
+        
+        # Count by status
+        status_counts = {}
+        for p in participations:
+            status_counts[p.status] = status_counts.get(p.status, 0) + 1
+        
+        return {
+            "success": True,
+            "student": {
+                "usn": student.usn,
+                "name": student.name,
+                "email": student.email,
+                "department": department.name if department else "Unknown",
+                "department_code": department.code if department else None,
+                "year": student.year,
+                "branch": student.branch
+            },
+            "points_summary": {
+                "total_points": total_points,
+                "target_points": 100,
+                "progress_percentage": min(100, round((total_points / 100) * 100, 1)),
+                "is_complete": total_points >= 100,
+                "category_breakdown": category_points
+            },
+            "status_counts": status_counts,
+            "participations": [
+                {
+                    "id": p.id,
+                    "activity_id": p.activity_id,
+                    "activity_title": activities.get(p.activity_id).title if p.activity_id in activities else "Unknown",
+                    "category_name": categories.get(activities.get(p.activity_id).category_id).name if p.activity_id in activities else "Unknown",
+                    "hours_spent": p.hours_spent,
+                    "description": p.description,
+                    "proof_url": p.proof_url,
+                    "participation_date": p.participation_date.isoformat() if p.participation_date else None,
+                    "status": p.status,
+                    "points_awarded": p.points_awarded,
+                    "mentor_remarks": p.mentor_remarks,
+                    "coordinator_remarks": p.coordinator_remarks,
+                    "dean_remarks": p.dean_remarks,
+                    "created_at": p.created_at.isoformat()
+                }
+                for p in participations
+            ]
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/activities/assign-points")
+def assign_activity_points(
+    usn: str = Query(...),
+    activity_id: int = Query(...),
+    points: int = Query(...),
+    hours_spent: int = Query(None),
+    description: str = Query(None),
+    remarks: str = Query(None),
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Dean directly assigns activity points to a student (bypasses approval workflow)."""
+    user = get_current_user(authorization, db)
+    if not user or user.get("type") != "authority":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    role = user.get("role", "").lower()
+    if role != "dean" and role != "admin":
+        raise HTTPException(status_code=403, detail="Only Dean or Admin can directly assign points")
+    
+    try:
+        # Verify student exists
+        student = db.query(StudentMaster).filter(StudentMaster.usn == usn).first()
+        if not student:
+            raise HTTPException(status_code=404, detail="Student not found")
+        
+        # Get student profile
+        student_profile = db.query(StudentProfile).filter(StudentProfile.usn == usn).first()
+        if not student_profile:
+            raise HTTPException(status_code=404, detail="Student profile not found")
+        
+        # Verify activity exists
+        activity = db.query(Activity).filter(Activity.id == activity_id).first()
+        if not activity:
+            raise HTTPException(status_code=404, detail="Activity not found")
+        
+        # Create pre-approved participation record
+        participation = StudentParticipation(
+            student_id=student_profile.id,
+            usn=usn,
+            activity_id=activity_id,
+            hours_spent=hours_spent or activity.duration_hours,
+            description=description or f"Points assigned by {role.title()}",
+            participation_date=datetime.utcnow(),
+            status="dean_approved",
+            dean_approved_at=datetime.utcnow(),
+            dean_remarks=remarks or f"Directly assigned by {user.get('name', role.title())}",
+            points_awarded=points
+        )
+        db.add(participation)
+        db.commit()
+        db.refresh(participation)
+        
+        return {
+            "success": True,
+            "message": f"Successfully assigned {points} points to {student.name}",
+            "participation_id": participation.id,
+            "student_usn": usn,
+            "activity": activity.title,
+            "points_awarded": points
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/activities/modify-points")
+def modify_student_points(
+    participation_id: int = Query(...),
+    new_points: int = Query(...),
+    remarks: str = Query(None),
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Dean modifies points for an existing approved participation."""
+    user = get_current_user(authorization, db)
+    if not user or user.get("type") != "authority":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    role = user.get("role", "").lower()
+    if role != "dean":
+        raise HTTPException(status_code=403, detail="Only Dean can modify approved points")
+    
+    try:
+        participation = db.query(StudentParticipation).filter(
+            StudentParticipation.id == participation_id
+        ).first()
+        
+        if not participation:
+            raise HTTPException(status_code=404, detail="Participation not found")
+        
+        old_points = participation.points_awarded or 0
+        participation.points_awarded = new_points
+        participation.dean_remarks = f"{participation.dean_remarks or ''}\n[Modified: {old_points} -> {new_points}] {remarks or ''}"
+        participation.updated_at = datetime.utcnow()
+        
+        db.commit()
+        
+        return {
+            "success": True,
+            "message": f"Points modified from {old_points} to {new_points}",
+            "participation_id": participation_id,
+            "old_points": old_points,
+            "new_points": new_points
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/activities/batch-submit")
+def batch_submit_activities(
+    activity_ids: str = Query(..., description="Comma-separated activity IDs"),
+    hours_per_activity: str = Query(None, description="Comma-separated hours (optional)"),
+    description: str = Query(None),
+    proof_url: str = Query(None),
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Student submits multiple activities at once for batch approval."""
+    user = get_current_user(authorization, db)
+    if not user or user.get("type") != "student":
+        raise HTTPException(status_code=401, detail="Only students can submit activities")
+    
+    try:
+        # Parse activity IDs
+        activity_id_list = [int(x.strip()) for x in activity_ids.split(",") if x.strip()]
+        
+        # Parse hours if provided
+        hours_list = []
+        if hours_per_activity:
+            hours_list = [int(x.strip()) for x in hours_per_activity.split(",") if x.strip()]
+        
+        # Get student profile
+        student_profile = db.query(StudentProfile).filter(StudentProfile.id == user.get("id")).first()
+        if not student_profile:
+            raise HTTPException(status_code=404, detail="Student profile not found")
+        
+        # Verify all activities exist
+        activities = db.query(Activity).filter(Activity.id.in_(activity_id_list)).all()
+        if len(activities) != len(activity_id_list):
+            raise HTTPException(status_code=400, detail="Some activities not found")
+        
+        activity_map = {act.id: act for act in activities}
+        
+        created_participations = []
+        for i, activity_id in enumerate(activity_id_list):
+            activity = activity_map.get(activity_id)
+            hours = hours_list[i] if i < len(hours_list) else (activity.duration_hours if activity else 0)
+            
+            participation = StudentParticipation(
+                student_id=student_profile.id,
+                usn=student_profile.usn,
+                activity_id=activity_id,
+                hours_spent=hours,
+                description=description,
+                proof_url=proof_url,
+                participation_date=datetime.utcnow(),
+                status="pending"
+            )
+            db.add(participation)
+            created_participations.append({
+                "activity_id": activity_id,
+                "activity_title": activity.title if activity else "Unknown",
+                "hours": hours
+            })
+        
+        db.commit()
+        
+        return {
+            "success": True,
+            "message": f"Successfully submitted {len(created_participations)} activities for approval",
+            "submitted_activities": created_participations
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/activities/batch-approve")
+def batch_approve_activities(
+    participation_ids: str = Query(..., description="Comma-separated participation IDs"),
+    action: str = Query(...),  # "approve" or "reject"
+    remarks: str = Query(None),
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Dean/Admin batch approves multiple participations at once."""
+    user = get_current_user(authorization, db)
+    if not user or user.get("type") != "authority":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    role = user.get("role", "").lower()
+    
+    try:
+        # Parse participation IDs
+        id_list = [int(x.strip()) for x in participation_ids.split(",") if x.strip()]
+        
+        participations = db.query(StudentParticipation).filter(
+            StudentParticipation.id.in_(id_list)
+        ).all()
+        
+        if not participations:
+            raise HTTPException(status_code=404, detail="No participations found")
+        
+        approved_count = 0
+        rejected_count = 0
+        skipped_count = 0
+        
+        for p in participations:
+            if action == "reject":
+                p.status = "rejected"
+                p.dean_remarks = remarks or f"Batch rejected by {role}"
+                rejected_count += 1
+            elif action == "approve":
+                # Determine appropriate status transition
+                if role == "dean":
+                    if p.status in ["pending", "mentor_approved", "coordinator_approved"]:
+                        p.status = "dean_approved"
+                        p.dean_approved_at = datetime.utcnow()
+                        p.dean_remarks = remarks or "Batch approved"
+                        # Award points
+                        activity = db.query(Activity).filter(Activity.id == p.activity_id).first()
+                        p.points_awarded = activity.points if activity else 0
+                        approved_count += 1
+                    else:
+                        skipped_count += 1
+                elif role == "admin":
+                    if p.status in ["pending", "mentor_approved"]:
+                        p.status = "coordinator_approved"
+                        p.coordinator_approved_at = datetime.utcnow()
+                        p.coordinator_remarks = remarks or "Batch approved"
+                        approved_count += 1
+                    else:
+                        skipped_count += 1
+                elif role == "faculty":
+                    if p.status == "pending":
+                        p.status = "mentor_approved"
+                        p.mentor_approved_at = datetime.utcnow()
+                        p.mentor_remarks = remarks or "Batch approved"
+                        approved_count += 1
+                    else:
+                        skipped_count += 1
+        
+        db.commit()
+        
+        return {
+            "success": True,
+            "message": f"Batch operation completed",
+            "approved": approved_count,
+            "rejected": rejected_count,
+            "skipped": skipped_count,
+            "total_processed": len(participations)
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+# ======================== ANALYTICS & DASHBOARD VIEWS ========================
+
+@app.get("/activities/analytics/year-wise")
+def get_year_wise_stats(
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Get activity completion stats grouped by year."""
+    user = get_current_user(authorization, db)
+    if not user or user.get("type") != "authority":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    try:
+        students = db.query(StudentMaster).all()
+        
+        # Get all approved participations
+        approved = db.query(StudentParticipation).filter(
+            StudentParticipation.status == "dean_approved"
+        ).all()
+        
+        # Calculate points per student
+        student_points = {}
+        for p in approved:
+            student_points[p.usn] = student_points.get(p.usn, 0) + (p.points_awarded or 0)
+        
+        # Group by year
+        year_stats = {}
+        for student in students:
+            year = student.year or 0
+            if year not in year_stats:
+                year_stats[year] = {
+                    "year": year,
+                    "total_students": 0,
+                    "students_with_points": 0,
+                    "total_points": 0,
+                    "completed_students": 0,
+                    "avg_points": 0,
+                    "completion_rate": 0
+                }
+            
+            year_stats[year]["total_students"] += 1
+            points = student_points.get(student.usn, 0)
+            if points > 0:
+                year_stats[year]["students_with_points"] += 1
+                year_stats[year]["total_points"] += points
+            if points >= 100:
+                year_stats[year]["completed_students"] += 1
+        
+        # Calculate rates
+        for year, stats in year_stats.items():
+            if stats["total_students"] > 0:
+                stats["avg_points"] = round(stats["total_points"] / stats["total_students"], 1)
+                stats["completion_rate"] = round(
+                    (stats["completed_students"] / stats["total_students"]) * 100, 1
+                )
+        
+        return {
+            "success": True,
+            "year_stats": sorted(year_stats.values(), key=lambda x: x["year"])
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/activities/analytics/branch-wise")
+def get_branch_wise_stats(
+    year: Optional[int] = Query(None),
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Get activity completion stats grouped by branch/department."""
+    user = get_current_user(authorization, db)
+    if not user or user.get("type") != "authority":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    try:
+        query = db.query(StudentMaster)
+        if year:
+            query = query.filter(StudentMaster.year == year)
+        students = query.all()
+        
+        # Get all approved participations
+        approved = db.query(StudentParticipation).filter(
+            StudentParticipation.status == "dean_approved"
+        ).all()
+        
+        student_points = {}
+        for p in approved:
+            student_points[p.usn] = student_points.get(p.usn, 0) + (p.points_awarded or 0)
+        
+        departments = {dept.id: dept for dept in db.query(Department).all()}
+        
+        branch_stats = {}
+        for student in students:
+            dept = departments.get(student.department_id)
+            dept_code = dept.code if dept else "UNK"
+            dept_name = dept.name if dept else "Unknown"
+            
+            if dept_code not in branch_stats:
+                branch_stats[dept_code] = {
+                    "code": dept_code,
+                    "name": dept_name,
+                    "total_students": 0,
+                    "students_with_points": 0,
+                    "total_points": 0,
+                    "completed_students": 0,
+                    "avg_points": 0,
+                    "completion_rate": 0
+                }
+            
+            branch_stats[dept_code]["total_students"] += 1
+            points = student_points.get(student.usn, 0)
+            if points > 0:
+                branch_stats[dept_code]["students_with_points"] += 1
+                branch_stats[dept_code]["total_points"] += points
+            if points >= 100:
+                branch_stats[dept_code]["completed_students"] += 1
+        
+        # Calculate rates
+        for code, stats in branch_stats.items():
+            if stats["total_students"] > 0:
+                stats["avg_points"] = round(stats["total_points"] / stats["total_students"], 1)
+                stats["completion_rate"] = round(
+                    (stats["completed_students"] / stats["total_students"]) * 100, 1
+                )
+        
+        # Sort by completion rate descending
+        sorted_stats = sorted(branch_stats.values(), key=lambda x: x["completion_rate"], reverse=True)
+        
+        return {
+            "success": True,
+            "filter_year": year,
+            "branch_stats": sorted_stats
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/activities/analytics/leaderboard")
+def get_activity_leaderboard(
+    year: Optional[int] = Query(None),
+    department_code: Optional[str] = Query(None),
+    limit: int = Query(50),
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Get top students by activity points."""
+    user = get_current_user(authorization, db)
+    if not user or user.get("type") != "authority":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    try:
+        # Build student query with filters
+        query = db.query(StudentMaster)
+        if year:
+            query = query.filter(StudentMaster.year == year)
+        if department_code:
+            dept = db.query(Department).filter(Department.code == department_code).first()
+            if dept:
+                query = query.filter(StudentMaster.department_id == dept.id)
+        
+        students = query.all()
+        student_map = {s.usn: s for s in students}
+        
+        # Get all approved participations for these students
+        approved = db.query(StudentParticipation).filter(
+            StudentParticipation.status == "dean_approved",
+            StudentParticipation.usn.in_([s.usn for s in students])
+        ).all()
+        
+        # Calculate points per student
+        student_points = {}
+        student_activities = {}
+        for p in approved:
+            student_points[p.usn] = student_points.get(p.usn, 0) + (p.points_awarded or 0)
+            student_activities[p.usn] = student_activities.get(p.usn, 0) + 1
+        
+        departments = {dept.id: dept for dept in db.query(Department).all()}
+        
+        # Build leaderboard
+        leaderboard = []
+        for usn, points in student_points.items():
+            student = student_map.get(usn)
+            if student:
+                dept = departments.get(student.department_id)
+                leaderboard.append({
+                    "usn": usn,
+                    "name": student.name,
+                    "department": dept.name if dept else "Unknown",
+                    "department_code": dept.code if dept else None,
+                    "year": student.year,
+                    "total_points": points,
+                    "activities_completed": student_activities.get(usn, 0),
+                    "is_complete": points >= 100
+                })
+        
+        # Sort by points descending
+        leaderboard.sort(key=lambda x: x["total_points"], reverse=True)
+        
+        # Add ranks
+        for i, entry in enumerate(leaderboard[:limit]):
+            entry["rank"] = i + 1
+        
+        return {
+            "success": True,
+            "filters": {
+                "year": year,
+                "department_code": department_code
+            },
+            "total_ranked": len(leaderboard),
+            "leaderboard": leaderboard[:limit]
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/activities/analytics/activity-wise")
+def get_activity_wise_stats(
+    category_id: Optional[int] = Query(None),
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Get statistics for each activity (participation counts, approval rates)."""
+    user = get_current_user(authorization, db)
+    if not user or user.get("type") != "authority":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    try:
+        # Get all activities
+        query = db.query(Activity)
+        if category_id:
+            query = query.filter(Activity.category_id == category_id)
+        activities = query.all()
+        
+        categories = {cat.id: cat.name for cat in db.query(ActivityCategory).all()}
+        
+        # Get all participations
+        all_participations = db.query(StudentParticipation).all()
+        
+        # Group by activity
+        activity_stats = {}
+        for p in all_participations:
+            if p.activity_id not in activity_stats:
+                activity_stats[p.activity_id] = {
+                    "total": 0,
+                    "pending": 0,
+                    "mentor_approved": 0,
+                    "coordinator_approved": 0,
+                    "dean_approved": 0,
+                    "rejected": 0,
+                    "total_points_awarded": 0
+                }
+            
+            activity_stats[p.activity_id]["total"] += 1
+            activity_stats[p.activity_id][p.status] = activity_stats[p.activity_id].get(p.status, 0) + 1
+            if p.status == "dean_approved":
+                activity_stats[p.activity_id]["total_points_awarded"] += (p.points_awarded or 0)
+        
+        result = []
+        for activity in activities:
+            stats = activity_stats.get(activity.id, {
+                "total": 0, "pending": 0, "mentor_approved": 0,
+                "coordinator_approved": 0, "dean_approved": 0, "rejected": 0,
+                "total_points_awarded": 0
+            })
+            
+            approval_rate = 0
+            if stats["total"] > 0:
+                approval_rate = round((stats["dean_approved"] / stats["total"]) * 100, 1)
+            
+            result.append({
+                "activity_id": activity.id,
+                "title": activity.title,
+                "category_id": activity.category_id,
+                "category_name": categories.get(activity.category_id, "Unknown"),
+                "points_per_completion": activity.points,
+                "duration_hours": activity.duration_hours,
+                "total_submissions": stats["total"],
+                "pending": stats["pending"],
+                "in_progress": stats["mentor_approved"] + stats["coordinator_approved"],
+                "approved": stats["dean_approved"],
+                "rejected": stats["rejected"],
+                "approval_rate": approval_rate,
+                "total_points_awarded": stats["total_points_awarded"]
+            })
+        
+        # Sort by total submissions descending
+        result.sort(key=lambda x: x["total_submissions"], reverse=True)
+        
+        return {
+            "success": True,
+            "filter_category_id": category_id,
+            "activity_stats": result
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/activities/analytics/overview")
+def get_activity_overview(
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Get overall activity system statistics for the Dean dashboard."""
+    user = get_current_user(authorization, db)
+    if not user or user.get("type") != "authority":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    try:
+        # Total counts
+        total_students = db.query(StudentMaster).count()
+        total_activities = db.query(Activity).filter(Activity.is_active == True).count()
+        total_categories = db.query(ActivityCategory).count()
+        
+        # Participation stats
+        all_participations = db.query(StudentParticipation).all()
+        status_counts = {}
+        for p in all_participations:
+            status_counts[p.status] = status_counts.get(p.status, 0) + 1
+        
+        # Students with approved points
+        approved = db.query(StudentParticipation).filter(
+            StudentParticipation.status == "dean_approved"
+        ).all()
+        
+        students_with_points = len(set(p.usn for p in approved))
+        total_points_awarded = sum(p.points_awarded or 0 for p in approved)
+        
+        # Calculate points per student
+        student_points = {}
+        for p in approved:
+            student_points[p.usn] = student_points.get(p.usn, 0) + (p.points_awarded or 0)
+        
+        completed_students = len([usn for usn, pts in student_points.items() if pts >= 100])
+        
+        # Category distribution
+        activities = {act.id: act for act in db.query(Activity).all()}
+        categories = {cat.id: cat.name for cat in db.query(ActivityCategory).all()}
+        
+        category_distribution = {cat_name: 0 for cat_name in categories.values()}
+        for p in approved:
+            if p.activity_id in activities:
+                cat_id = activities[p.activity_id].category_id
+                cat_name = categories.get(cat_id, "Unknown")
+                category_distribution[cat_name] += (p.points_awarded or 0)
+        
+        return {
+            "success": True,
+            "overview": {
+                "total_students": total_students,
+                "students_with_points": students_with_points,
+                "students_without_points": total_students - students_with_points,
+                "completed_students": completed_students,
+                "completion_percentage": round((completed_students / total_students) * 100, 1) if total_students > 0 else 0,
+                "total_activities": total_activities,
+                "total_categories": total_categories,
+                "total_participations": len(all_participations),
+                "total_points_awarded": total_points_awarded,
+                "avg_points_per_student": round(total_points_awarded / students_with_points, 1) if students_with_points > 0 else 0
+            },
+            "status_breakdown": status_counts,
+            "category_distribution": category_distribution,
+            "pending_actions": {
+                "pending_mentor_review": status_counts.get("pending", 0),
+                "pending_coordinator_review": status_counts.get("mentor_approved", 0),
+                "pending_dean_review": status_counts.get("coordinator_approved", 0)
+            }
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/activities/search-students")
+def search_students_for_activity(
+    query: str = Query(None, min_length=2),
+    year: Optional[int] = Query(None),
+    department_code: Optional[str] = Query(None),
+    has_points: Optional[bool] = Query(None),
+    limit: int = Query(50),
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Search students for activity management (Dean view)."""
+    user = get_current_user(authorization, db)
+    if not user or user.get("type") != "authority":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    try:
+        # Build query
+        student_query = db.query(StudentMaster)
+        
+        if query:
+            search_term = f"%{query}%"
+            student_query = student_query.filter(
+                or_(
+                    StudentMaster.usn.ilike(search_term),
+                    StudentMaster.name.ilike(search_term),
+                    StudentMaster.email.ilike(search_term)
+                )
+            )
+        
+        if year:
+            student_query = student_query.filter(StudentMaster.year == year)
+        
+        if department_code:
+            dept = db.query(Department).filter(Department.code == department_code).first()
+            if dept:
+                student_query = student_query.filter(StudentMaster.department_id == dept.id)
+        
+        students = student_query.limit(limit * 2).all()  # Get more to filter later
+        
+        # Get points for each student
+        approved = db.query(StudentParticipation).filter(
+            StudentParticipation.status == "dean_approved",
+            StudentParticipation.usn.in_([s.usn for s in students])
+        ).all()
+        
+        student_points = {}
+        for p in approved:
+            student_points[p.usn] = student_points.get(p.usn, 0) + (p.points_awarded or 0)
+        
+        departments = {dept.id: dept for dept in db.query(Department).all()}
+        
+        result = []
+        for student in students:
+            points = student_points.get(student.usn, 0)
+            
+            # Filter by has_points
+            if has_points is True and points == 0:
+                continue
+            if has_points is False and points > 0:
+                continue
+            
+            dept = departments.get(student.department_id)
+            result.append({
+                "usn": student.usn,
+                "name": student.name,
+                "email": student.email,
+                "department": dept.name if dept else "Unknown",
+                "department_code": dept.code if dept else None,
+                "year": student.year,
+                "total_points": points,
+                "is_complete": points >= 100
+            })
+            
+            if len(result) >= limit:
+                break
+        
+        return {
+            "success": True,
+            "count": len(result),
+            "students": result
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/activities/at-risk-students")
+def get_at_risk_students(
+    year: Optional[int] = Query(None),
+    min_threshold: int = Query(25, description="Minimum expected points threshold"),
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Get students with low/no activity points (for proactive counseling)."""
+    user = get_current_user(authorization, db)
+    if not user or user.get("type") != "authority":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    
+    try:
+        # Get students
+        query = db.query(StudentMaster)
+        if year:
+            query = query.filter(StudentMaster.year == year)
+        students = query.all()
+        
+        # Get approved points
+        approved = db.query(StudentParticipation).filter(
+            StudentParticipation.status == "dean_approved"
+        ).all()
+        
+        student_points = {}
+        for p in approved:
+            student_points[p.usn] = student_points.get(p.usn, 0) + (p.points_awarded or 0)
+        
+        departments = {dept.id: dept for dept in db.query(Department).all()}
+        
+        # Find at-risk students
+        at_risk = []
+        for student in students:
+            points = student_points.get(student.usn, 0)
+            if points < min_threshold:
+                dept = departments.get(student.department_id)
+                at_risk.append({
+                    "usn": student.usn,
+                    "name": student.name,
+                    "email": student.email,
+                    "department": dept.name if dept else "Unknown",
+                    "department_code": dept.code if dept else None,
+                    "year": student.year,
+                    "current_points": points,
+                    "deficit": 100 - points,
+                    "risk_level": "critical" if points == 0 else ("high" if points < 25 else "medium")
+                })
+        
+        # Sort by points ascending (most at-risk first)
+        at_risk.sort(key=lambda x: x["current_points"])
+        
+        # Group by risk level
+        critical = [s for s in at_risk if s["risk_level"] == "critical"]
+        high = [s for s in at_risk if s["risk_level"] == "high"]
+        medium = [s for s in at_risk if s["risk_level"] == "medium"]
+        
+        return {
+            "success": True,
+            "filter_year": year,
+            "threshold": min_threshold,
+            "summary": {
+                "total_at_risk": len(at_risk),
+                "critical_count": len(critical),
+                "high_risk_count": len(high),
+                "medium_risk_count": len(medium)
+            },
+            "at_risk_students": at_risk[:100]  # Limit to top 100
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

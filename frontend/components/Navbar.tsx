@@ -31,9 +31,14 @@ export function Navbar() {
                   {user.role.toUpperCase()}
                 </span>
                 {user.role === 'student' && (
-                  <Link href="/student/dashboard" className="text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition">
-                    Dashboard
-                  </Link>
+                  <>
+                    <Link href="/student/dashboard" className="text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition">
+                      Dashboard
+                    </Link>
+                    <Link href="/student/activities" className="text-slate-600 dark:text-slate-300 hover:text-green-600 dark:hover:text-green-400 transition">
+                      🏆 Activities
+                    </Link>
+                  </>
                 )}
                 {user.role === 'faculty' && (
                   <Link href="/faculty/dashboard" className="text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition">
@@ -41,9 +46,14 @@ export function Navbar() {
                   </Link>
                 )}
                 {(user.role === 'admin' || user.role === 'dean') && (
-                  <Link href="/admin/dashboard" className="text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition">
-                    Admin
-                  </Link>
+                  <>
+                    <Link href="/admin/dashboard" className="text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition">
+                      Grievances
+                    </Link>
+                    <Link href="/admin/activities" className="text-slate-600 dark:text-slate-300 hover:text-green-600 dark:hover:text-green-400 transition">
+                      🏆 Activities
+                    </Link>
+                  </>
                 )}
                 <button
                   onClick={toggleTheme}

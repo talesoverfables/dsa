@@ -21,21 +21,22 @@ interface AuthStore {
 
 export const useAuth = create<AuthStore>((set) => {
   // Load from localStorage on initialization
+  let initialUser: User | null = null
+  let initialToken: string | null = null
+  
   if (typeof window !== 'undefined') {
     const savedToken = localStorage.getItem('access_token')
     const savedUser = localStorage.getItem('user')
     if (savedToken && savedUser) {
+      initialToken = savedToken
+      initialUser = JSON.parse(savedUser)
       setAuthToken(savedToken)
-      set({
-        token: savedToken,
-        user: JSON.parse(savedUser),
-      })
     }
   }
 
   return {
-    user: null,
-    token: null,
+    user: initialUser,
+    token: initialToken,
     isLoading: false,
     login: (user, token) => {
       localStorage.setItem('access_token', token)

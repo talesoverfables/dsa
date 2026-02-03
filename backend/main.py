@@ -213,6 +213,62 @@ def health_check():
     return {"status": "healthy"}
 
 
+@app.get("/debug/grievances")
+def debug_grievances(db: Session = Depends(get_db)):
+    """DEBUG: View all grievances with student_id info."""
+    grievances = db.query(Grievance).all()
+    return {
+        "total_count": len(grievances),
+        "grievances": [
+            {
+                "id": g.id,
+                "student_id": g.student_id,
+                "title": g.title,
+                "status": g.status,
+                "created_at": str(g.created_at)
+            }
+            for g in grievances
+        ]
+    }
+
+
+@app.get("/debug/my-token")
+def debug_my_token(user: Dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    """DEBUG: See what's in your current token."""
+    # Get student profile if user is a student
+    student_profile = None
+    if user.get("type") == "student":
+        student_profile = db.query(StudentProfile).filter(StudentProfile.id == user.get("id")).first()
+    
+    # Get grievances for this student
+    grievances = []
+    if user.get("type") == "student":
+        grievances = db.query(Grievance).filter(Grievance.student_id == user.get("id")).all()
+    
+    # Get all grievances to check
+    all_grievances = db.query(Grievance).limit(5).all()
+    
+    return {
+        "user_data": user,
+        "student_id": user.get("id"),
+        "type": user.get("type"),
+        "student_profile_found": student_profile is not None,
+        "student_profile_id": student_profile.id if student_profile else None,
+        "student_profile_usn": student_profile.usn if student_profile else None,
+        "grievances_count": len(grievances),
+        "grievances_ids": [g.id for g in grievances],
+        "sample_all_grievances": [
+            {
+                "id": g.id,
+                "student_id": g.student_id,
+                "student_id_type": str(type(g.student_id)),
+                "title": g.title[:30]
+            }
+            for g in all_grievances
+        ]
+    }
+
+
 
 # ======================== STUDENT ENDPOINTS ========================
 
@@ -269,6 +325,8 @@ def submit_grievance(title: str = Query(...), description: str = Query(...), com
     
     try:
         student_id = user.get("id")
+        print(f"DEBUG: Submitting grievance for student_id: {student_id}")
+        print(f"DEBUG: User data: {user}")
         
         # Get dean authority to assign grievance to
         dean_role = db.query(Role).filter(Role.name == "dean").first()
@@ -299,6 +357,8 @@ def submit_grievance(title: str = Query(...), description: str = Query(...), com
         db.commit()
         db.refresh(grievance)
         
+        print(f"DEBUG: Created grievance with ID: {grievance.id}, student_id: {grievance.student_id}")
+        
         return {
             "success": True,
             "message": "Grievance submitted successfully",
@@ -319,8 +379,40 @@ def view_own_grievances(user: Dict = Depends(get_current_user), db: Session = De
     
     try:
         student_id = user.get("id")
+        if not student_id:
+            raise HTTPException(status_code=400, detail="Student ID not found in token")
+            
+        # Strip whitespace and ensure string type
+        student_id = str(student_id).strip()
         
+        print(f"DEBUG: Fetching grievances for student_id: '{student_id}'")
+        print(f"DEBUG: User data: {user}")
+        print(f"DEBUG: Student ID type: {type(student_id)}, length: {len(student_id)}")
+        
+        # Query all grievances for debugging
+        all_grievances = db.query(Grievance).all()
+        print(f"DEBUG: Total grievances in database: {len(all_grievances)}")
+        if len(all_grievances) > 0:
+            print(f"DEBUG: Sample grievance student_id: '{all_grievances[0].student_id}' (type: {type(all_grievances[0].student_id)}, length: {len(all_grievances[0].student_id)})")
+        
+        # Try exact match first
         grievances = db.query(Grievance).filter(Grievance.student_id == student_id).all()
+        print(f"DEBUG: Found {len(grievances)} grievances with exact match for student '{student_id}'")
+        
+        # If no results, try case-insensitive and stripped match
+        if len(grievances) == 0:
+            from sqlalchemy import func
+            grievances = db.query(Grievance).filter(
+                func.lower(func.trim(Grievance.student_id)) == student_id.lower()
+            ).all()
+            print(f"DEBUG: Found {len(grievances)} grievances with case-insensitive match")
+        
+        # Check if there are any grievances with similar IDs
+        if len(grievances) == 0:
+            similar = db.query(Grievance).filter(Grievance.student_id.like(f"%{student_id[:10]}%")).all()
+            print(f"DEBUG: Found {len(similar)} grievances with similar IDs (first 10 chars)")
+            if len(similar) > 0:
+                print(f"DEBUG: Similar student_ids: {[g.student_id for g in similar[:3]]}")
         
         return {
             "success": True,
@@ -339,8 +431,67 @@ def view_own_grievances(user: Dict = Depends(get_current_user), db: Session = De
                 for g in grievances
             ]
         }
+    except HTTPException:
+        raise
     except Exception as e:
+        import traceback
+        print(f"DEBUG: Exception occurred: {str(e)}")
+        print(f"DEBUG: Traceback: {traceback.format_exc()}")
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/student/clubs")
+def get_student_club_memberships(user: Dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Get club memberships for the logged-in student."""
+    if user.get("type") != "student":
+        raise HTTPException(status_code=403, detail="Only students can access this")
+    
+    try:
+        student_usn = user.get("usn")
+        if not student_usn:
+            # Try to get USN from student profile
+            student_profile = db.query(StudentProfile).filter(StudentProfile.id == user.get("id")).first()
+            if student_profile:
+                student_usn = student_profile.usn
+        
+        if not student_usn:
+            return {
+                "success": True,
+                "count": 0,
+                "memberships": []
+            }
+        
+        # Get club memberships
+        memberships = db.query(ClubStudent).filter(ClubStudent.student_usn == student_usn).all()
+        
+        memberships_list = []
+        for membership in memberships:
+            club = db.query(Club).filter(Club.id == membership.club_id).first()
+            if club:
+                memberships_list.append({
+                    "id": membership.id,
+                    "club_id": club.id,
+                    "club_name": club.name,
+                    "club_code": club.code,
+                    "club_description": club.description if hasattr(club, 'description') else None,
+                    "role": membership.role,
+                    "joined_date": membership.joined_date,
+                    "is_active": membership.is_active
+                })
+        
+        return {
+            "success": True,
+            "count": len(memberships_list),
+            "memberships": memberships_list
+        }
+    except Exception as e:
+        print(f"Error fetching club memberships: {str(e)}")
+        # Return empty list instead of error to not break the dashboard
+        return {
+            "success": True,
+            "count": 0,
+            "memberships": []
+        }
 
 
 # ======================== FACULTY ENDPOINTS ========================

@@ -268,16 +268,24 @@ export default function StudentDashboard() {
     if (!token) return
 
     try {
+      console.log('Fetching student data...', { token: token ? 'present' : 'missing', user })
+      
       const [profileRes, grievancesRes, clubMembershipsRes] = await Promise.all([
         getStudentProfile(),
         getStudentGrievances(),
         getStudentClubMemberships(),
       ])
 
+      console.log('Profile response:', profileRes.data)
+      console.log('Grievances response:', grievancesRes.data)
+      console.log('Club memberships response:', clubMembershipsRes.data)
+
       setProfile(profileRes.data)
       setGrievances(grievancesRes.data.grievances || [])
       setClubMemberships(clubMembershipsRes.data.memberships || [])
     } catch (err: any) {
+      console.error('Error fetching student data:', err)
+      console.error('Error response:', err.response?.data)
       setError(err.response?.data?.detail || 'Failed to load data')
     } finally {
       setLoading(false)

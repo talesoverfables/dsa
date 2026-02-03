@@ -113,6 +113,27 @@ export function Navbar() {
                   {user.role === 'faculty' && (
                     <NavLink href="/faculty/dashboard">Dashboard</NavLink>
                   )}
+                  {user.role === 'club' && (
+                    <>
+                      <NavLink href="/club/dashboard">Dashboard</NavLink>
+                      <NavLink href="/club/members">
+                        <span className="flex items-center gap-1.5">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                          </svg>
+                          Members
+                        </span>
+                      </NavLink>
+                      <NavLink href="/club/activities">
+                        <span className="flex items-center gap-1.5">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                          </svg>
+                          Activities
+                        </span>
+                      </NavLink>
+                    </>
+                  )}
                   {(user.role === 'admin' || user.role === 'dean') && (
                     <>
                       <NavLink href="/admin/dashboard">Grievances</NavLink>
@@ -142,6 +163,8 @@ export function Navbar() {
                           ? 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300' 
                           : user.role === 'faculty'
                           ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'
+                          : user.role === 'club'
+                          ? 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300'
                           : 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
                         }
                       `}>
@@ -237,6 +260,8 @@ export function Navbar() {
                         ? 'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300' 
                         : user.role === 'faculty'
                         ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'
+                        : user.role === 'club'
+                        ? 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300'
                         : 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
                       }
                     `}>
@@ -252,6 +277,13 @@ export function Navbar() {
                   )}
                   {user.role === 'faculty' && (
                     <NavLink href="/faculty/dashboard">Dashboard</NavLink>
+                  )}
+                  {user.role === 'club' && (
+                    <>
+                      <NavLink href="/club/dashboard">Dashboard</NavLink>
+                      <NavLink href="/club/members">Members</NavLink>
+                      <NavLink href="/club/activities">Activities</NavLink>
+                    </>
                   )}
                   {(user.role === 'admin' || user.role === 'dean') && (
                     <>

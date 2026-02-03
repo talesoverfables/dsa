@@ -27,7 +27,18 @@ export function AuthGuard({ children, requiredRole }: { children: React.ReactNod
       }
 
       if (requiredRole && user?.role !== requiredRole) {
-        router.push('/')
+        // Redirect to appropriate dashboard based on role
+        if (user?.role === 'student') {
+          router.push('/student/dashboard')
+        } else if (user?.role === 'faculty') {
+          router.push('/faculty/dashboard')
+        } else if (user?.role === 'club') {
+          router.push('/club/dashboard')
+        } else if (user?.role === 'dean' || user?.role === 'admin') {
+          router.push('/admin/dashboard')
+        } else {
+          router.push('/')
+        }
         return
       }
       

@@ -57,11 +57,26 @@ export default function LoginPage() {
 
       console.log('Login successful, token received')
 
-      // Determine role from email - more robust logic
+      // Determine role from response or email - more robust logic
       let role = 'unknown'
       const emailLower = email.toLowerCase()
-
-      if (emailLower.includes('dean') || emailLower.includes('admin')) {
+      
+      // Check if the server returned user type (for clubs)
+      if (data.type === 'club') {
+        role = 'club'
+      } else if (data.type === 'student') {
+        role = 'student'
+      } else if (data.type === 'authority') {
+        // Authority users - check role from response
+        const serverRole = data.role?.toLowerCase()
+        if (serverRole === 'dean' || serverRole === 'admin') {
+          role = 'dean'
+        } else if (serverRole === 'faculty') {
+          role = 'faculty'
+        } else {
+          role = 'dean'
+        }
+      } else if (emailLower.includes('dean') || emailLower.includes('admin')) {
         role = 'dean'
       } else if (emailLower.endsWith('@rvce.edu.in')) {
         // Check if it looks like a student email (has dot and numbers)
@@ -98,6 +113,9 @@ export default function LoginPage() {
         } else if (role === 'faculty') {
           console.log('Navigating to faculty dashboard')
           router.push('/faculty/dashboard')
+        } else if (role === 'club') {
+          console.log('Navigating to club dashboard')
+          router.push('/club/dashboard')
         } else if (role === 'dean') {
           console.log('Navigating to admin dashboard')
           router.push('/admin/dashboard')

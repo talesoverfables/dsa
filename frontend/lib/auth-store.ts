@@ -6,7 +6,7 @@ import { setAuthToken } from './api'
 interface User {
   id: string
   email: string
-  role: 'student' | 'faculty' | 'admin' | 'dean' | 'unknown'
+  role: 'student' | 'faculty' | 'admin' | 'dean' | 'club' | 'unknown'
 }
 
 interface AuthStore {

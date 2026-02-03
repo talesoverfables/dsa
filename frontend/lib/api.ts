@@ -178,6 +178,10 @@ export const getStudentGrievances = () => {
   return api.get('/student/grievances')
 }
 
+export const getStudentClubMemberships = () => {
+  return api.get('/student/clubs')
+}
+
 export const getAssignedGrievances = () => {
   return api.get('/faculty/assigned-grievances')
 }
@@ -480,4 +484,93 @@ export const getAtRiskStudents = (year?: number, minThreshold?: number) => {
 
 export const getDepartmentActivityStats = () => {
   return api.get('/activities/department-stats')
+}
+
+// ======================== CLUB API ========================
+
+// Club profile and dashboard
+export const getClubProfile = () => {
+  return api.get('/club/profile')
+}
+
+export const getClubMembers = () => {
+  return api.get('/club/members')
+}
+
+export const getClubMemberLeaderboard = () => {
+  return api.get('/club/leaderboard')
+}
+
+// Club activity requests
+export const submitClubActivityRequest = (
+  title: string,
+  description: string,
+  categoryId?: number,
+  proposedPoints?: number,
+  proposedHours?: number,
+  eventDate?: string,
+  venue?: string,
+  expectedParticipants?: number
+) => {
+  return api.post('/club/activity-request', {}, {
+    params: {
+      title,
+      description,
+      ...(categoryId && { category_id: categoryId }),
+      ...(proposedPoints && { proposed_points: proposedPoints }),
+      ...(proposedHours && { proposed_hours: proposedHours }),
+      ...(eventDate && { event_date: eventDate }),
+      ...(venue && { venue }),
+      ...(expectedParticipants && { expected_participants: expectedParticipants })
+    }
+  })
+}
+
+export const getClubActivityRequests = () => {
+  return api.get('/club/activity-requests')
+}
+
+// Add member to club
+export const addClubMember = (usn: string, role: string = 'member') => {
+  return api.post('/club/add-member', {}, {
+    params: { usn, role }
+  })
+}
+
+// Public club endpoints
+export const getPublicClubsList = () => {
+  return api.get('/clubs')
+}
+
+export const getClubsLeaderboard = () => {
+  return api.get('/clubs/leaderboard')
+}
+
+// Admin club request management
+export const getAdminClubRequests = () => {
+  return api.get('/admin/club-requests')
+}
+
+export const approveClubActivityRequest = (
+  requestId: number,
+  approvedPoints?: number,
+  remarks?: string
+) => {
+  return api.put(`/admin/club-request/${requestId}/approve`, {}, {
+    params: {
+      ...(approvedPoints && { approved_points: approvedPoints }),
+      ...(remarks && { remarks })
+    }
+  })
+}
+
+export const rejectClubActivityRequest = (
+  requestId: number,
+  remarks?: string
+) => {
+  return api.put(`/admin/club-request/${requestId}/reject`, {}, {
+    params: {
+      ...(remarks && { remarks })
+    }
+  })
 }

@@ -14,7 +14,8 @@ import uuid
 from models import (
     Role, Department, StudentMaster, StudentProfile, Authority,
     GrievanceCategory, Grievance, GrievanceComment, GrievanceAttachment,
-    ActivityCategory, Activity, StudentParticipation, StudentActivitySummary
+    ActivityCategory, Activity, StudentParticipation, StudentActivitySummary,
+    Club, ClubStudent, ClubActivityRequest, ClubEvent
 )
 from database import engine, Base, get_db, init_db
 from auth import get_current_user, hash_password, verify_password, authenticate_user
@@ -2219,6 +2220,575 @@ def get_at_risk_students(
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ======================== CLUB ENDPOINTS ========================
+
+@app.get("/club/profile")
+def get_club_profile(user: Dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Get club profile information."""
+    if user.get("type") != "club":
+        raise HTTPException(status_code=403, detail="Only clubs can access this")
+    
+    try:
+        club_id = int(user.get("id"))
+        club = db.query(Club).filter(Club.id == club_id).first()
+        
+        if not club:
+            raise HTTPException(status_code=404, detail="Club not found")
+        
+        # Get member count
+        member_count = db.query(ClubStudent).filter(
+            ClubStudent.club_id == club_id,
+            ClubStudent.is_active == True
+        ).count()
+        
+        # Get department name
+        dept_name = None
+        if club.department_id:
+            dept = db.query(Department).filter(Department.id == club.department_id).first()
+            if dept:
+                dept_name = dept.name
+        
+        # Get faculty advisor name
+        advisor_name = None
+        if club.faculty_advisor_id:
+            advisor = db.query(Authority).filter(Authority.id == club.faculty_advisor_id).first()
+            if advisor:
+                advisor_name = advisor.name
+        
+        # Calculate total activity points of all members
+        member_ids = [m.student_id for m in db.query(ClubStudent).filter(
+            ClubStudent.club_id == club_id,
+            ClubStudent.is_active == True
+        ).all()]
+        
+        total_points = 0
+        if member_ids:
+            summaries = db.query(StudentActivitySummary).filter(
+                StudentActivitySummary.student_id.in_(member_ids)
+            ).all()
+            total_points = sum(s.total_points for s in summaries)
+        
+        return {
+            "success": True,
+            "club": {
+                "id": club.id,
+                "name": club.name,
+                "code": club.code,
+                "email": club.email,
+                "focus_area": club.focus_area,
+                "description": club.description,
+                "category": club.category,
+                "department": dept_name,
+                "faculty_advisor": advisor_name,
+                "logo_url": club.logo_url,
+                "founded_year": club.founded_year,
+                "is_active": club.is_active,
+                "member_count": member_count,
+                "total_member_points": total_points
+            }
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/club/members")
+def get_club_members(user: Dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Get all members of the club with their activity points."""
+    if user.get("type") != "club":
+        raise HTTPException(status_code=403, detail="Only clubs can access this")
+    
+    try:
+        club_id = int(user.get("id"))
+        
+        # Get all club memberships
+        memberships = db.query(ClubStudent).filter(
+            ClubStudent.club_id == club_id
+        ).all()
+        
+        members = []
+        for m in memberships:
+            # Get student details
+            student = db.query(StudentMaster).filter(StudentMaster.usn == m.usn).first()
+            
+            # Get activity summary
+            summary = db.query(StudentActivitySummary).filter(
+                StudentActivitySummary.student_id == m.student_id
+            ).first()
+            
+            # Get department
+            dept_name = None
+            if student and student.department_id:
+                dept = db.query(Department).filter(Department.id == student.department_id).first()
+                if dept:
+                    dept_name = dept.name
+            
+            members.append({
+                "student_id": m.student_id,
+                "usn": m.usn,
+                "name": student.name if student else None,
+                "email": student.email if student else None,
+                "department": dept_name,
+                "year": student.year if student else None,
+                "club_role": m.role,
+                "joined_at": m.joined_at,
+                "is_active": m.is_active,
+                "events_participated": m.events_participated,
+                "events_organized": m.events_organized,
+                "activity_points": summary.total_points if summary else 0,
+                "is_complete": summary.is_complete if summary else False
+            })
+        
+        # Sort by role priority then by points
+        role_order = {"president": 0, "vice_president": 1, "secretary": 2, "treasurer": 3, "coordinator": 4, "core_team": 5, "member": 6}
+        members.sort(key=lambda x: (role_order.get(x["club_role"], 99), -x["activity_points"]))
+        
+        return {
+            "success": True,
+            "club_id": club_id,
+            "total_members": len(members),
+            "active_members": len([m for m in members if m["is_active"]]),
+            "members": members
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/club/leaderboard")
+def get_club_member_leaderboard(user: Dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Get leaderboard of club members by activity points."""
+    if user.get("type") != "club":
+        raise HTTPException(status_code=403, detail="Only clubs can access this")
+    
+    try:
+        club_id = int(user.get("id"))
+        
+        # Get active members
+        memberships = db.query(ClubStudent).filter(
+            ClubStudent.club_id == club_id,
+            ClubStudent.is_active == True
+        ).all()
+        
+        member_data = []
+        for m in memberships:
+            student = db.query(StudentMaster).filter(StudentMaster.usn == m.usn).first()
+            summary = db.query(StudentActivitySummary).filter(
+                StudentActivitySummary.student_id == m.student_id
+            ).first()
+            
+            member_data.append({
+                "rank": 0,
+                "usn": m.usn,
+                "name": student.name if student else None,
+                "club_role": m.role,
+                "total_points": summary.total_points if summary else 0,
+                "rural_outreach": summary.rural_outreach_points if summary else 0,
+                "social_service": summary.social_service_points if summary else 0,
+                "sustainability": summary.sustainability_points if summary else 0,
+                "technical_skills": summary.technical_skills_points if summary else 0,
+                "entrepreneurship": summary.entrepreneurship_points if summary else 0,
+                "is_complete": summary.is_complete if summary else False,
+                "certificate_generated": summary.certificate_generated if summary else False
+            })
+        
+        # Sort by total points descending
+        member_data.sort(key=lambda x: -x["total_points"])
+        
+        # Add ranks
+        for i, m in enumerate(member_data, 1):
+            m["rank"] = i
+        
+        # Calculate club stats
+        total_points = sum(m["total_points"] for m in member_data)
+        avg_points = total_points / len(member_data) if member_data else 0
+        completed = len([m for m in member_data if m["is_complete"]])
+        
+        return {
+            "success": True,
+            "club_id": club_id,
+            "stats": {
+                "total_members": len(member_data),
+                "total_points": total_points,
+                "average_points": round(avg_points, 1),
+                "members_completed": completed,
+                "completion_rate": round(completed / len(member_data) * 100, 1) if member_data else 0
+            },
+            "leaderboard": member_data
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/club/activity-request")
+def create_club_activity_request(
+    title: str = Query(...),
+    description: str = Query(...),
+    category_id: Optional[int] = Query(None),
+    proposed_points: int = Query(5),
+    proposed_hours: Optional[int] = Query(None),
+    event_date: Optional[str] = Query(None),
+    venue: Optional[str] = Query(None),
+    expected_participants: Optional[int] = Query(None),
+    user: Dict = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Submit a request to organize an activity that can award points."""
+    if user.get("type") != "club":
+        raise HTTPException(status_code=403, detail="Only clubs can submit activity requests")
+    
+    try:
+        club_id = int(user.get("id"))
+        
+        # Parse event date if provided
+        parsed_date = None
+        if event_date:
+            try:
+                parsed_date = datetime.strptime(event_date, "%Y-%m-%d")
+            except:
+                pass
+        
+        request = ClubActivityRequest(
+            club_id=club_id,
+            title=title,
+            description=description,
+            activity_category_id=category_id,
+            proposed_points=proposed_points,
+            proposed_hours=proposed_hours,
+            event_date=parsed_date,
+            venue=venue,
+            expected_participants=expected_participants,
+            status="pending"
+        )
+        
+        db.add(request)
+        db.commit()
+        db.refresh(request)
+        
+        return {
+            "success": True,
+            "message": "Activity request submitted successfully",
+            "request_id": request.id
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/club/activity-requests")
+def get_club_activity_requests(user: Dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Get all activity requests made by the club."""
+    if user.get("type") != "club":
+        raise HTTPException(status_code=403, detail="Only clubs can access this")
+    
+    try:
+        club_id = int(user.get("id"))
+        
+        requests = db.query(ClubActivityRequest).filter(
+            ClubActivityRequest.club_id == club_id
+        ).order_by(ClubActivityRequest.created_at.desc()).all()
+        
+        # Get category names
+        categories = {cat.id: cat.name for cat in db.query(ActivityCategory).all()}
+        
+        return {
+            "success": True,
+            "count": len(requests),
+            "requests": [
+                {
+                    "id": r.id,
+                    "title": r.title,
+                    "description": r.description,
+                    "category": categories.get(r.activity_category_id),
+                    "proposed_points": r.proposed_points,
+                    "proposed_hours": r.proposed_hours,
+                    "event_date": r.event_date,
+                    "venue": r.venue,
+                    "expected_participants": r.expected_participants,
+                    "status": r.status,
+                    "approval_remarks": r.approval_remarks,
+                    "approved_at": r.approved_at,
+                    "created_at": r.created_at
+                }
+                for r in requests
+            ]
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/club/add-member")
+def add_club_member(
+    usn: str = Query(...),
+    role: str = Query("member"),
+    user: Dict = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Add a student to the club."""
+    if user.get("type") != "club":
+        raise HTTPException(status_code=403, detail="Only clubs can add members")
+    
+    try:
+        club_id = int(user.get("id"))
+        
+        # Find the student
+        student_profile = db.query(StudentProfile).filter(StudentProfile.usn == usn).first()
+        if not student_profile:
+            raise HTTPException(status_code=404, detail=f"Student with USN {usn} not found")
+        
+        # Check if already a member
+        existing = db.query(ClubStudent).filter(
+            ClubStudent.club_id == club_id,
+            ClubStudent.student_id == student_profile.id
+        ).first()
+        
+        if existing:
+            if existing.is_active:
+                raise HTTPException(status_code=400, detail="Student is already a member")
+            else:
+                # Reactivate membership
+                existing.is_active = True
+                existing.role = role
+                db.commit()
+                return {
+                    "success": True,
+                    "message": f"Student {usn} membership reactivated"
+                }
+        
+        # Add new membership
+        membership = ClubStudent(
+            club_id=club_id,
+            student_id=student_profile.id,
+            usn=usn,
+            role=role,
+            is_active=True
+        )
+        
+        db.add(membership)
+        db.commit()
+        
+        return {
+            "success": True,
+            "message": f"Student {usn} added to club successfully"
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/clubs")
+def list_all_clubs(db: Session = Depends(get_db)):
+    """Public endpoint to list all active clubs."""
+    try:
+        clubs = db.query(Club).filter(Club.is_active == True).all()
+        
+        club_list = []
+        for club in clubs:
+            # Get member count
+            member_count = db.query(ClubStudent).filter(
+                ClubStudent.club_id == club.id,
+                ClubStudent.is_active == True
+            ).count()
+            
+            # Get department
+            dept_name = None
+            if club.department_id:
+                dept = db.query(Department).filter(Department.id == club.department_id).first()
+                if dept:
+                    dept_name = dept.name
+            
+            club_list.append({
+                "id": club.id,
+                "name": club.name,
+                "code": club.code,
+                "category": club.category,
+                "focus_area": club.focus_area,
+                "department": dept_name,
+                "description": club.description,
+                "logo_url": club.logo_url,
+                "member_count": member_count,
+                "founded_year": club.founded_year
+            })
+        
+        return {
+            "success": True,
+            "count": len(club_list),
+            "clubs": club_list
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/clubs/leaderboard")
+def get_clubs_leaderboard(db: Session = Depends(get_db)):
+    """Get leaderboard of all clubs by total member activity points."""
+    try:
+        clubs = db.query(Club).filter(Club.is_active == True).all()
+        
+        club_stats = []
+        for club in clubs:
+            # Get active members
+            memberships = db.query(ClubStudent).filter(
+                ClubStudent.club_id == club.id,
+                ClubStudent.is_active == True
+            ).all()
+            
+            member_ids = [m.student_id for m in memberships]
+            
+            # Calculate total points
+            total_points = 0
+            completed_count = 0
+            if member_ids:
+                summaries = db.query(StudentActivitySummary).filter(
+                    StudentActivitySummary.student_id.in_(member_ids)
+                ).all()
+                total_points = sum(s.total_points for s in summaries)
+                completed_count = len([s for s in summaries if s.is_complete])
+            
+            member_count = len(memberships)
+            avg_points = total_points / member_count if member_count > 0 else 0
+            
+            club_stats.append({
+                "rank": 0,
+                "club_id": club.id,
+                "name": club.name,
+                "code": club.code,
+                "category": club.category,
+                "focus_area": club.focus_area,
+                "member_count": member_count,
+                "total_points": total_points,
+                "average_points": round(avg_points, 1),
+                "members_completed": completed_count,
+                "completion_rate": round(completed_count / member_count * 100, 1) if member_count > 0 else 0
+            })
+        
+        # Sort by total points descending
+        club_stats.sort(key=lambda x: -x["total_points"])
+        
+        # Add ranks
+        for i, c in enumerate(club_stats, 1):
+            c["rank"] = i
+        
+        return {
+            "success": True,
+            "count": len(club_stats),
+            "leaderboard": club_stats
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/admin/club-requests")
+def get_all_club_activity_requests(user: Dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Admin/Dean endpoint to view all club activity requests."""
+    role = user.get("role")
+    if role not in ["admin", "dean"]:
+        raise HTTPException(status_code=403, detail="Only admin or dean can access this")
+    
+    try:
+        requests = db.query(ClubActivityRequest).order_by(
+            ClubActivityRequest.created_at.desc()
+        ).all()
+        
+        # Get club names
+        clubs = {c.id: c for c in db.query(Club).all()}
+        categories = {cat.id: cat.name for cat in db.query(ActivityCategory).all()}
+        
+        return {
+            "success": True,
+            "count": len(requests),
+            "requests": [
+                {
+                    "id": r.id,
+                    "club_id": r.club_id,
+                    "club_name": clubs.get(r.club_id).name if clubs.get(r.club_id) else None,
+                    "club_code": clubs.get(r.club_id).code if clubs.get(r.club_id) else None,
+                    "title": r.title,
+                    "description": r.description,
+                    "category": categories.get(r.activity_category_id),
+                    "proposed_points": r.proposed_points,
+                    "proposed_hours": r.proposed_hours,
+                    "event_date": r.event_date,
+                    "venue": r.venue,
+                    "expected_participants": r.expected_participants,
+                    "status": r.status,
+                    "created_at": r.created_at
+                }
+                for r in requests
+            ]
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.put("/admin/club-request/{request_id}/approve")
+def approve_club_activity_request(
+    request_id: int,
+    approved_points: Optional[int] = Query(None),
+    remarks: Optional[str] = Query(None),
+    user: Dict = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Approve a club activity request and create the activity."""
+    role = user.get("role")
+    if role not in ["admin", "dean"]:
+        raise HTTPException(status_code=403, detail="Only admin or dean can approve requests")
+    
+    try:
+        request = db.query(ClubActivityRequest).filter(ClubActivityRequest.id == request_id).first()
+        if not request:
+            raise HTTPException(status_code=404, detail="Request not found")
+        
+        if request.status != "pending":
+            raise HTTPException(status_code=400, detail=f"Request is already {request.status}")
+        
+        # Create the activity
+        points = approved_points if approved_points else request.proposed_points
+        
+        activity = Activity(
+            category_id=request.activity_category_id,
+            title=request.title,
+            description=request.description,
+            points=points,
+            duration_hours=request.proposed_hours,
+            is_active=True
+        )
+        db.add(activity)
+        db.flush()
+        
+        # Update the request
+        request.status = "approved"
+        request.approved_by = user.get("id")
+        request.approved_at = datetime.utcnow()
+        request.approval_remarks = remarks
+        request.linked_activity_id = activity.id
+        
+        db.commit()
+        
+        return {
+            "success": True,
+            "message": "Request approved and activity created",
+            "activity_id": activity.id
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 # ======================== SERVER STARTUP ========================

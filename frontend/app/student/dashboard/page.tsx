@@ -234,7 +234,7 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/lib/auth-store'
 import { AuthGuard } from '@/components/AuthGuard'
-import { getStudentProfile, getStudentGrievances, submitGrievance } from '@/lib/api'
+import { getStudentProfile, getStudentGrievances, getStudentClubMemberships, submitGrievance } from '@/lib/api'
 import { useTheme } from '@/lib/theme-provider'
 import Link from 'next/link'
 
@@ -253,6 +253,7 @@ export default function StudentDashboard() {
   const { theme } = useTheme()
   const [profile, setProfile] = useState<any>(null)
   const [grievances, setGrievances] = useState<any[]>([])
+  const [clubMemberships, setClubMemberships] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [formData, setFormData] = useState({ title: '', description: '', category: '' })
@@ -267,13 +268,15 @@ export default function StudentDashboard() {
     if (!token) return
 
     try {
-      const [profileRes, grievancesRes] = await Promise.all([
+      const [profileRes, grievancesRes, clubMembershipsRes] = await Promise.all([
         getStudentProfile(),
         getStudentGrievances(),
+        getStudentClubMemberships(),
       ])
 
       setProfile(profileRes.data)
       setGrievances(grievancesRes.data.grievances || [])
+      setClubMemberships(clubMembershipsRes.data.memberships || [])
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Failed to load data')
     } finally {
@@ -619,6 +622,90 @@ export default function StudentDashboard() {
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+
+          {/* Club Memberships Section */}
+          <div className="mt-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden animate-fade-in-up" style={{ animationDelay: '200ms' }}>
+            <div className="p-6 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-orange-50 dark:bg-orange-900/30 flex items-center justify-center">
+                  <svg className="w-5 h-5 text-orange-600 dark:text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                </div>
+                <div className="flex-1">
+                  <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Club Memberships</h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Your active club memberships and roles</p>
+                </div>
+                <span className="px-3 py-1.5 text-sm font-medium rounded-full bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300">
+                  {clubMemberships.length} clubs
+                </span>
+              </div>
+            </div>
+
+            <div className="p-6">
+              {loading ? (
+                <div className="text-center py-8">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-orange-600 mx-auto mb-4"></div>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Loading club memberships...</p>
+                </div>
+              ) : clubMemberships.length > 0 ? (
+                <div className="grid gap-4">
+                  {clubMemberships.map((membership: any, index: number) => (
+                    <div
+                      key={membership.id}
+                      className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700/50 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
+                    >
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-3 mb-2">
+                            <h3 className="font-semibold text-slate-900 dark:text-white truncate">
+                              {membership.club_name}
+                            </h3>
+                            <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 shrink-0">
+                              {membership.role || 'Member'}
+                            </span>
+                          </div>
+                          <p className="text-sm text-slate-600 dark:text-slate-300 mb-2 line-clamp-2">
+                            {membership.club_description || 'No description available'}
+                          </p>
+                          <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+                            {membership.activity_points && (
+                              <span className="inline-flex items-center gap-1">
+                                <svg className="w-3.5 h-3.5 text-amber-500" fill="currentColor" viewBox="0 0 20 20">
+                                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                                </svg>
+                                {membership.activity_points} points
+                              </span>
+                            )}
+                            {membership.joined_date && (
+                              <span className="inline-flex items-center gap-1">
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                </svg>
+                                Joined {new Date(membership.joined_date).toLocaleDateString()}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8">
+                  <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                    <svg className="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                  </div>
+                  <p className="text-slate-600 dark:text-slate-400 mb-2 font-medium">No Club Memberships</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-500">
+                    You're not currently a member of any clubs. Join clubs to participate in activities and earn points!
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>

@@ -264,3 +264,114 @@ class StudentActivitySummary(Base):
     
     def __repr__(self):
         return f"<StudentActivitySummary(usn='{self.usn}', total_points={self.total_points})>"
+
+
+# ======================== CLUB SYSTEM ========================
+
+class Club(Base):
+    """Club/Team model for student organizations."""
+    __tablename__ = "club"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), unique=True, nullable=False, index=True)
+    code = Column(String(30), unique=True, nullable=False, index=True)  # Short code like 'RAAG', 'ECELL'
+    email = Column(String(100), unique=True, nullable=False, index=True)  # Club email for login
+    password_hash = Column(String(255), nullable=False)
+    focus_area = Column(String(100), nullable=True)  # e.g., "Youth & Culture", "Robotics & AI"
+    description = Column(Text, nullable=True)
+    department_id = Column(Integer, ForeignKey("department.id"), nullable=True, index=True)  # NULL for college-wide
+    category = Column(String(50), nullable=False, default="technical")  # technical, cultural, sports, social, literary
+    logo_url = Column(String(500), nullable=True)
+    faculty_advisor_id = Column(String(255), ForeignKey("authority.id"), nullable=True, index=True)
+    is_active = Column(Boolean, default=True)
+    founded_year = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def __repr__(self):
+        return f"<Club(id={self.id}, name='{self.name}', code='{self.code}')>"
+
+
+class ClubStudent(Base):
+    """Association table linking students to clubs with membership details."""
+    __tablename__ = "club_student"
+    
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    club_id = Column(Integer, ForeignKey("club.id"), nullable=False, index=True)
+    student_id = Column(String(255), ForeignKey("student_profile.id"), nullable=False, index=True)
+    usn = Column(String(20), ForeignKey("student_master.usn"), nullable=False, index=True)
+    
+    # Membership details
+    role = Column(String(50), default="member", nullable=False)  # member, coordinator, secretary, treasurer, president, vice_president, core_team
+    joined_at = Column(DateTime, default=datetime.utcnow)
+    is_active = Column(Boolean, default=True)
+    
+    # Activity tracking within club
+    events_participated = Column(Integer, default=0)
+    events_organized = Column(Integer, default=0)
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def __repr__(self):
+        return f"<ClubStudent(club_id={self.club_id}, usn='{self.usn}', role='{self.role}')>"
+
+
+class ClubActivityRequest(Base):
+    """Requests made by clubs for organizing activities/events that can award points."""
+    __tablename__ = "club_activity_request"
+    
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    club_id = Column(Integer, ForeignKey("club.id"), nullable=False, index=True)
+    
+    # Activity details
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=False)
+    activity_category_id = Column(Integer, ForeignKey("activity_category.id"), nullable=True, index=True)
+    proposed_points = Column(Integer, nullable=False, default=5)
+    proposed_hours = Column(Integer, nullable=True)
+    event_date = Column(DateTime, nullable=True)
+    venue = Column(String(200), nullable=True)
+    expected_participants = Column(Integer, nullable=True)
+    
+    # Approval workflow
+    status = Column(String(50), default="pending", nullable=False, index=True)  # pending, approved, rejected, completed
+    approved_by = Column(String(255), ForeignKey("authority.id"), nullable=True, index=True)
+    approved_at = Column(DateTime, nullable=True)
+    approval_remarks = Column(Text, nullable=True)
+    
+    # Linked activity (created after approval)
+    linked_activity_id = Column(Integer, ForeignKey("activity.id"), nullable=True, index=True)
+    
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def __repr__(self):
+        return f"<ClubActivityRequest(id={self.id}, club_id={self.club_id}, title='{self.title}')>"
+
+
+class ClubEvent(Base):
+    """Events organized by clubs."""
+    __tablename__ = "club_event"
+    
+    id = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    club_id = Column(Integer, ForeignKey("club.id"), nullable=False, index=True)
+    title = Column(String(200), nullable=False)
+    description = Column(Text, nullable=True)
+    event_date = Column(DateTime, nullable=True)
+    venue = Column(String(200), nullable=True)
+    event_type = Column(String(50), default="workshop")  # workshop, seminar, competition, hackathon, cultural, sports, fest
+    
+    # Linked to activity request if applicable
+    activity_request_id = Column(Integer, ForeignKey("club_activity_request.id"), nullable=True, index=True)
+    
+    # Participation tracking
+    registration_open = Column(Boolean, default=True)
+    max_participants = Column(Integer, nullable=True)
+    current_participants = Column(Integer, default=0)
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def __repr__(self):
+        return f"<ClubEvent(id={self.id}, club_id={self.club_id}, title='{self.title}')>"

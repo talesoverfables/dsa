@@ -1,7 +1,7 @@
 from fastapi import HTTPException, Depends, Header
 from sqlalchemy.orm import Session
 from database import get_db
-from models import StudentProfile, Authority, Role, Department, StudentMaster
+from models import StudentProfile, Authority, Role, Department, StudentMaster, Club
 from typing import Optional, Dict
 import bcrypt
 import jwt
@@ -36,10 +36,39 @@ def create_jwt_token(data: Dict) -> str:
 def authenticate_user(db: Session, email: str, password: str) -> Optional[Dict]:
     """Authenticate user by email and password.
     
-    If email contains a dot (.), check student table first, then authority.
-    If email does not contain a dot, check authority table first, then student.
+    Checks in order:
+    1. Club (if email matches club pattern)
+    2. Student (if email contains a dot before @)
+    3. Authority (faculty/admin/dean)
     """
     import re
+    
+    # First, check if it's a club email by querying the database
+    club = db.query(Club).filter(Club.email == email).first()
+    if club:
+        try:
+            if verify_password(password, club.password_hash):
+                department_name = None
+                if club.department_id:
+                    dept = db.query(Department).filter(Department.id == club.department_id).first()
+                    if dept:
+                        department_name = dept.name
+                
+                return {
+                    "id": str(club.id),
+                    "email": club.email,
+                    "type": "club",
+                    "role": "club",
+                    "name": club.name,
+                    "code": club.code,
+                    "category": club.category,
+                    "focus_area": club.focus_area,
+                    "department": department_name
+                }
+            else:
+                print(f"DEBUG: Club found but password mismatch for {email}")
+        except Exception as e:
+            print(f"DEBUG: Password verification error for club {email}: {str(e)}")
     
     # Check if email contains a dot before @
     has_dot_before_at = "." in email.split("@")[0] if "@" in email else False
@@ -250,6 +279,28 @@ def get_current_user(authorization: str = Header(None), db: Session = Depends(ge
                     "type": "authority",
                     "role": role.name if role else "unknown",
                     "name": authority.name,
+                    "department": department_name
+                }
+        
+        elif user_type == "club":
+            # Try to find club
+            club = db.query(Club).filter(Club.id == int(user_id)).first()
+            if club:
+                department_name = None
+                if club.department_id:
+                    dept = db.query(Department).filter(Department.id == club.department_id).first()
+                    if dept:
+                        department_name = dept.name
+                
+                return {
+                    "id": str(club.id),
+                    "email": club.email,
+                    "type": "club",
+                    "role": "club",
+                    "name": club.name,
+                    "code": club.code,
+                    "category": club.category,
+                    "focus_area": club.focus_area,
                     "department": department_name
                 }
         

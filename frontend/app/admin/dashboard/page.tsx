@@ -352,6 +352,9 @@ import {
   submitDeanFeedback,
   updateGrievanceStatus,
   getAllFaculty,
+  getAdminClubRequests,
+  approveClubActivityRequest,
+  rejectClubActivityRequest
 } from '@/lib/api'
 import { useTheme } from '@/lib/theme-provider'
 import { ToastProvider, useToast } from '@/components/Toast'
@@ -375,6 +378,7 @@ function AdminDashboardInner() {
   const [analytics, setAnalytics] = useState<any>(null)
   const [categoryCounts, setCategoryCounts] = useState<any>(null)
   const [faculty, setFaculty] = useState<any[]>([])
+  const [clubRequests, setClubRequests] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState('all')
@@ -404,17 +408,19 @@ function AdminDashboardInner() {
     if (!token) return
 
     try {
-      const [grievancesRes, analyticsRes, categoryCountsRes, facultyRes] = await Promise.all([
+      const [grievancesRes, analyticsRes, categoryCountsRes, facultyRes, clubRequestsRes] = await Promise.all([
         getAllGrievances(),
         getAnalytics(),
         getCategoryCounts(),
         getAllFaculty(),
+        getAdminClubRequests()
       ])
 
       setGrievances(grievancesRes.data.grievances || [])
       setAnalytics(analyticsRes.data)
       setCategoryCounts(categoryCountsRes.data.category_counts || {})
       setFaculty(facultyRes.data.faculty || [])
+      setClubRequests(clubRequestsRes.data.requests || [])
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Failed to load data')
     } finally {
@@ -609,6 +615,29 @@ function AdminDashboardInner() {
       try { show('Failed to submit feedback', 'error') } catch (e) { window.alert('Failed to submit feedback') }
     } finally {
       setFeedbackLoading(false)
+    }
+  }
+
+  // Club request handlers
+  const handleApproveClubRequest = async (requestId: number) => {
+    try {
+      await approveClubActivityRequest(requestId)
+      await fetchData() // Refresh data including club requests
+      try { show('Club activity request approved', 'success') } catch (e) { window.alert('Club activity request approved') }
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to approve club request')
+      try { show('Failed to approve club request', 'error') } catch (e) { window.alert('Failed to approve club request') }
+    }
+  }
+
+  const handleRejectClubRequest = async (requestId: number) => {
+    try {
+      await rejectClubActivityRequest(requestId)
+      await fetchData() // Refresh data including club requests
+      try { show('Club activity request rejected', 'success') } catch (e) { window.alert('Club activity request rejected') }
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to reject club request')
+      try { show('Failed to reject club request', 'error') } catch (e) { window.alert('Failed to reject club request') }
     }
   }
 
@@ -973,6 +1002,110 @@ function AdminDashboardInner() {
                 )}
               </div>
             )}
+
+          {/* Club Activity Requests Section */}
+          {!selectedCategory && (
+            <div className="mt-12">
+              <div className="bg-white/70 dark:bg-slate-800/70 backdrop-blur-xl rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-6 shadow-xl">
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-gradient-to-br from-orange-500 to-red-600 text-white shadow-lg">
+                      <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                      </svg>
+                    </div>
+                    <div>
+                      <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
+                        Club Activity Requests
+                      </h2>
+                      <p className="text-sm text-slate-500 dark:text-slate-400">
+                        Review and approve club activity requests
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-3 py-1.5 text-sm font-medium rounded-full bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300">
+                    {clubRequests.filter(r => r.status === 'pending').length} pending
+                  </span>
+                </div>
+
+                {clubRequests.length > 0 ? (
+                  <div className="space-y-4">
+                    {clubRequests.slice(0, 5).map((request: any) => (
+                      <div
+                        key={request.id}
+                        className="flex items-start justify-between p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700/50 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
+                      >
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-3 mb-2">
+                            <h3 className="font-semibold text-slate-900 dark:text-white truncate">
+                              {request.title}
+                            </h3>
+                            <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 shrink-0">
+                              {request.club_name}
+                            </span>
+                            <span className={`
+                              px-2 py-0.5 text-xs font-medium rounded-full shrink-0
+                              ${request.status === 'pending'
+                                ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300'
+                                : request.status === 'approved'
+                                ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'
+                                : 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300'
+                              }
+                            `}>
+                              {request.status}
+                            </span>
+                          </div>
+                          <p className="text-sm text-slate-600 dark:text-slate-300 mb-2 line-clamp-2">
+                            {request.description}
+                          </p>
+                          <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+                            <span>{request.proposed_points} points</span>
+                            {request.proposed_hours && <span>{request.proposed_hours} hours</span>}
+                            {request.event_date && (
+                              <span>{new Date(request.event_date).toLocaleDateString()}</span>
+                            )}
+                          </div>
+                        </div>
+                        {request.status === 'pending' && (
+                          <div className="flex items-center gap-2 ml-4">
+                            <button
+                              onClick={() => handleApproveClubRequest(request.id)}
+                              className="px-3 py-1.5 text-xs font-medium text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-900/20 hover:bg-green-100 dark:hover:bg-green-900/30 rounded-lg transition-colors"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              onClick={() => handleRejectClubRequest(request.id)}
+                              className="px-3 py-1.5 text-xs font-medium text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-lg transition-colors"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {clubRequests.length > 5 && (
+                      <div className="text-center pt-4 border-t border-slate-200 dark:border-slate-700">
+                        <p className="text-sm text-slate-500 dark:text-slate-400">
+                          Showing 5 of {clubRequests.length} requests •{' '}
+                          <button className="text-orange-600 dark:text-orange-400 hover:underline">
+                            View all club requests →
+                          </button>
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 text-slate-500 dark:text-slate-400">
+                    <svg className="w-12 h-12 mx-auto mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
+                    <p>No club activity requests</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Loading / Empty State */}
             {loading ? (
